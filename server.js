@@ -26,6 +26,7 @@ app.get("/", (req, res) => {
       "GET  /api/jobs?search=",
       "GET  /api/jobs/:id",
       "POST /api/login",
+      "POST /api/users",
       "PUT  /api/users/:username",
       "GET  /api/lamaran?username=&jobId=",
       "POST /api/lamaran",
@@ -85,6 +86,49 @@ app.post("/api/login", (req, res) => {
       if (err) return errorServer(res, err);
       if (!user) return res.status(401).json({ message: "Username atau password salah" });
       res.json(user);
+    }
+  );
+});
+
+// POST /api/users — daftar akun baru
+app.post("/api/users", (req, res) => {
+  const body = req.body || {};
+  const username = String(body.username || "").trim().toLowerCase();
+  const name = String(body.name || "").trim();
+  const email = String(body.email || "").trim().toLowerCase();
+  const phone = String(body.phone || "").trim();
+  const password = String(body.password || "");
+
+  if (!username || !name || !email || !password) {
+    return res.status(422).json({ message: "Username, nama, email, dan password wajib diisi" });
+  }
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    return res.status(422).json({ message: "Username 3-20 karakter: huruf kecil, angka, atau underscore" });
+  }
+  if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(422).json({ message: "Format email tidak valid" });
+  if (password.length < 6) return res.status(422).json({ message: "Password minimal 6 karakter" });
+
+  db.get(
+    "SELECT username, email FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?",
+    [username, email],
+    (err, ada) => {
+      if (err) return errorServer(res, err);
+      if (ada) {
+        const pesan = ada.username.toLowerCase() === username ? "Username sudah dipakai" : "Email sudah dipakai";
+        return res.status(422).json({ message: pesan });
+      }
+
+      db.run(
+        "INSERT INTO users (username, name, email, phone, password, avatar) VALUES (?, ?, ?, ?, ?, ?)",
+        [username, name, email, phone, password, ""],
+        (err) => {
+          if (err && err.code === "SQLITE_CONSTRAINT") {
+            return res.status(422).json({ message: "Username atau email sudah dipakai" });
+          }
+          if (err) return errorServer(res, err);
+          res.status(201).json({ username, name, email, phone, avatar: "" });
+        }
+      );
     }
   );
 });
