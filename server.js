@@ -21,6 +21,7 @@ const SQL_LAMARAN = `
 app.get("/", (req, res) => {
   res.json({
     name: "KerjaKu API",
+    version: require("./package.json").version,
     status: "ok",
     endpoints: [
       "GET  /api/jobs?search=",
@@ -148,15 +149,16 @@ app.put("/api/users/:username", (req, res) => {
       return res.status(422).json({ message: "Password minimal 6 karakter" });
     }
 
-    db.run(
-      "UPDATE users SET name = ?, email = ?, phone = ?, avatar = COALESCE(?, avatar), password = COALESCE(?, password) WHERE id = ?",
+    db.get(
+      "UPDATE users SET name = ?, email = ?, phone = ?, avatar = COALESCE(?, avatar), password = COALESCE(?, password) WHERE id = ? RETURNING username, name, email, phone, avatar",
       [name, email, phone || "", avatar || null, password || null, user.id],
-      (err) => {
+      (err, updated) => {
         if (err && err.code === "SQLITE_CONSTRAINT") {
           return res.status(422).json({ message: "Email sudah dipakai user lain" });
         }
         if (err) return errorServer(res, err);
-        res.json({ username: req.params.username, name, email, phone: phone || "", avatar: avatar || "" });
+        if (!updated) return res.status(404).json({ message: "User tidak ditemukan" });
+        res.json(updated);
       }
     );
   });
